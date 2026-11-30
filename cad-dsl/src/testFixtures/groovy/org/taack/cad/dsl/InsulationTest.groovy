@@ -103,6 +103,43 @@ class InsulationTest {
     }
 
     @Test
+    void "A floating conductor between two others adds the gaps on both sides, when shorter than around it"() {
+        def insulation = new Insulation([left: [electrode(0)], right: [electrode(6)]], [middle: [electrode(3)]], [plate(-10, 24)])
+        assertEquals(['left', 'right'], insulation.circuits)
+        Gap clearance = insulation.clearance('left', 'right')
+        // over the middle electrode, the path would be 5 long
+        assertEquals(4d, clearance.length, TOLERANCE)
+        assertEquals(['middle'], clearance.via)
+        assertEquals(['left to middle', 'middle to right'], clearance.legs.collect { Gap g -> "$g.from to $g.to".toString() })
+        assertEquals(4d, insulation.creepage('left', 'right', 1.0d).length, TOLERANCE)
+        assertEquals(1, insulation.clearances().size())
+        Gap reversed = insulation.clearance('right', 'left')
+        assertEquals(clearance.length, reversed.length, 1e-9d)
+        assertEquals(clearance.path.first().x, reversed.path.last().x, 1e-9d)
+    }
+
+    @Test
+    void "Conductive parts touching each other make one conductor, those of no circuit a floating one"() {
+        def lug = cd().position(new Vec(-1, 0, 0)) { box(1, 10, 10) }
+        def insulation = Insulation.fromParts([lug: lug, left: electrode(0), middle: electrode(3), right: electrode(6)],
+                [left: 'L', right: 'R'], [plate(-10, 24)])
+        assertEquals(['L', 'R'], insulation.circuits)
+        assertEquals(['middle'], insulation.floating)
+        assertEquals(['middle'], insulation.clearance('L', 'R').via)
+    }
+
+    @Test
+    void "A gap is drawn as a tube along its path, balls on its ends"() {
+        def insulation = new Insulation([left: [electrode(0)], right: [electrode(6)]], [middle: [electrode(3)]], [plate(-10, 24)])
+        Gap clearance = insulation.clearance('left', 'right')
+        Measures drawn = clearance.draw().check('clearance').measure()
+        double ball = 4 / 3d * Math.PI * Math.pow(Gap.POINT_SCALE * Gap.PATH_RADIUS, 3)
+        // a ball on each end of the two legs
+        assertTrue(drawn.volume > 4 * ball)
+        assertEquals(clearance.path.first().x - Gap.POINT_SCALE * Gap.PATH_RADIUS, drawn.min.x, TOLERANCE)
+    }
+
+    @Test
     void "Conductors enclosed have no path between them"() {
         def hollow = cd().position(new Vec(-5, -5, -5)) { box(20, 20, 20) }.cut { position(new Vec(-1, -1, -1)) { box(12, 12, 12) } }
         def inside = cd().position(new Vec(4, 4, 4)) { box(2, 2, 2) }

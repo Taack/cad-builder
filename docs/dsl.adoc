@@ -237,8 +237,43 @@ touches an insulating part, or across such a groove.
 Both give a `Gap`: its `length` in mm, and its `path`, from a point of the first conductor to one of the other, through
 the points where it bends. Both take a `limit`, a length in mm beyond which the path is not searched: the gap is then
 not `found`, its `length` the limit it is longer than, infinite when no path at all joins the conductors. A conductor
-is a list of solids, those of a circuit touching each other. A floating conductor between two others adds the gaps on
-both sides: give it its own name, and sum the gaps to it.
+is a list of solids, those of a circuit touching each other.
+
+A floating conductor, joined to no circuit, between two others adds the gaps on both sides. Give the floating
+conductors apart, `new Insulation(circuits, floating, insulators)`: the gaps between the circuits are then the shortest
+ones, straight or by floating conductors. Such a gap has its `via`, the floating conductors it goes by, and its `legs`,
+the gaps to each of them and from the last one; its `path` is theirs one after the other. `clearances(limit)` and
+`creepages(groove, limit)` give the gaps between every two circuits.
+
+`Insulation.fromParts(parts, circuits, insulators)` makes the conductors of the conductive parts, by name: those closer
+than `contact` (0.1 mm by default) touch, and make one conductor. `circuits` names the circuit of a part: a conductor
+is in the first circuit given for one of its parts, the conductors of a circuit are joined, and a conductor with none
+of its parts given is floating, named after its first part.
+
+.Clearance by a Floating Electrode
+[source,groovy]
+----
+def electrode = { double x -> cd().position(new Vec(x, 0, 0)) { box(1, 10, 10) } }
+def plate = cd().position(new Vec(-10, -30, -5)) { box(24, 70, 5) }
+def insulation = Insulation.fromParts([left: electrode(0), middle: electrode(3), right: electrode(6)],
+        [left: 'L', right: 'R'], [plate])
+println insulation.floating                   // [middle]
+println insulation.clearance('L', 'R')        // L to R: 4.000 mm by middle, 5 mm over it
+----
+
+`gap(gap, color)` in an assembly places the path of a gap found, where it is: a tube along each leg (`radius`, 0.05 mm
+by default), and a ball on its ends, the points of the conductors it joins. Seen through insulating parts of colors
+with an alpha, `Color.alpha(0.15)`, the paths show where the distances are short.
+
+.Paths of the Clearances Between the Circuits
+[source,groovy]
+----
+assembly('insulation') {
+    parts.each { String name, CadDslSolid s -> body(s, Color.rgb(196, 120, 70)) }
+    insulators.each { body(it, Color.WHITE.alpha(0.15d)) }
+    insulation.clearances(20.0d).findAll { it.found }.each { gap(it, Color.rgb(255, 200, 0)) }
+}.display()
+----
 
 .Clearance and Creepage Distance Between Two Electrodes Over a Wall
 [source,groovy]

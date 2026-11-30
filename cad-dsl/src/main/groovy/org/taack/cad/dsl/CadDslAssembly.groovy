@@ -148,6 +148,16 @@ class CadDslAssembly extends CadDslPart {
     }
 
     /**
+     * Places the path of a clearance or a creepage distance found, where it is, and the points of the conductors it
+     * joins, see {@link Gap#draw}
+     * @param name Part name, the gap with its length by default
+     * @param radius Radius of the tube along the path, in mm
+     */
+    CadDslInstance gap(Gap gap, Color color = null, String name = null, Number radius = Gap.PATH_RADIUS) {
+        place(part(gap.draw(radius.toDouble()), name ?: gap.toString(), color))
+    }
+
+    /**
      * @param fileName null to open the viewer (see {@link CadDisplay}), a .step, .stl, .glb or image file, or with
      * an animation, an image file name pattern for String.format (e.g. 'frames/%03d.png') to render each frame
      */
