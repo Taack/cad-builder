@@ -9,7 +9,7 @@ include 'cad-dsl', 'cad-groovy-dsl-lsp',
 /*
 ./gradlew clean
 ./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-native:linkRelease
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl cad-dsl:publishToMavenLocal
+./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl publishToMavenLocal
 ./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-occt:installDist
 ./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-step:installDist
 ./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-freecad:installDist
