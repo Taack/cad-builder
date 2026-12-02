@@ -78,11 +78,11 @@ data_header
 
 data_item
     : data_styled_item
-    | data_presentation_layer_ass
+    | presentation_layer_assignment
     | data_line
     | data_oriented_edge
     | data_cartesian_point
-    | data_area_style
+    | data_fill_area_style
     | data_axis2_placement_3d
     | data_direction
     | data_b_spline_curve_with_knots
@@ -309,7 +309,7 @@ data_next_assembly_usage_occurrence
     : 'NEXT_ASSEMBLY_USAGE_OCCURRENCE' par nl
     ;
 
-data_presentation_layer_ass
+presentation_layer_assignment
     : 'PRESENTATION_LAYER_ASSIGNMENT' par nl
     ;
 
@@ -341,7 +341,7 @@ data_cartesian_point
     : 'CARTESIAN_POINT' par nl
     ;
 
-data_area_style
+data_fill_area_style
     : 'FILL_AREA_STYLE' par nl
     ;
 
