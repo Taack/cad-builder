@@ -1,0 +1,29 @@
+= TODO
+:icons: font
+
+== Step conversion to cad-dsl
+
+NOTE: Multiple possibilities here <<_cad_dsl_step_native>> or <<_cad_dsl_step_simplify>> or
+
+=== cad-dsl-step-native
+
+See `AP242ed3*.zip` files to start implementing `complexe entities instance` from `data-item.ods` in `org.taack.cad.step`.
+
+1. Then try to catch *homothetic* transformation between paths ;
+2. Then try to catch *symmetrical* links between entities
+3. Then generate cad-dsl code.
+
+WARNING: Time-consuming, need 3 weeks at least, but seems simple because STEP is not a programming language.
+
+=== cad-dsl-step-simplify
+
+Simplify `cad-dsl` files directly.
+
+WARNING: Seems difficult, because `cad-dsl` is a programming language, we need a groovy parser.
+
+Maybe we can simplify a code path, #after running it#, keeping line of code and API calls. Need
+
+=== cad-dsl-intellij
+
+Tweak plugin to simplify blocks after blocks directly.
+
