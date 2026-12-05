@@ -46,47 +46,56 @@ final class StepToDslNative extends StepFileBaseVisitor {
     }
 
     @Override
-    Object visitData_list(StepFileParser.Data_listContext ctx) {
-        currentId = ctx.REF_LITERAL().text.substring(1).toInteger()
-        return super.visitData_list(ctx)
-    }
-
-    @Override
-    Object visitData_cartesian_point(StepFileParser.Data_cartesian_pointContext ctx) {
-        StepFile.addPoint(currentId, ctx.par().exp(1).par().exp()*.DOUBLE_NUMBER().text)
-        return super.visitData_cartesian_point(ctx)
-    }
-
-    @Override
-    Object visitData_line(StepFileParser.Data_lineContext ctx) {
-        StepFile.addLine(currentId, [ctx.par().exp(1).REF_LITERAL().text.substring(1), ctx.par().exp(2).REF_LITERAL().text.substring(1)])
-        return super.visitData_line(ctx)
-    }
-
-    @Override
-    Object visitData_direction(StepFileParser.Data_directionContext ctx) {
-        StepFile.addDir(currentId, ctx.par().exp(1).par().exp()*.DOUBLE_NUMBER().text)
-        return super.visitData_direction(ctx)
-    }
-
-    @Override
-    Object visitData_color_rgb(StepFileParser.Data_color_rgbContext ctx) {
-        StepFile.addCol(currentId, ctx.par().exp()[1..3]*.DOUBLE_NUMBER().text)
-        return super.visitData_color_rgb(ctx)
-    }
-
-    @Override
     Object visitEndsec(StepFileParser.EndsecContext ctx) {
-        println stepFile
         stepFile.computeClosestPointMap()
         return super.visitEndsec(ctx)
     }
 
     @Override
-    Object visitData_vector(StepFileParser.Data_vectorContext ctx) {
-        StepFile.addVector(currentId, [ctx.par().exp(1).REF_LITERAL().text.substring(1), ctx.par().exp(2).DOUBLE_NUMBER().text])
-        return super.visitData_vector(ctx)
+    Object visitList_in_data(StepFileParser.List_in_dataContext ctx) {
+        currentId = ctx.REF_LITERAL().text.substring(1).toInteger()
+        return super.visitList_in_data(ctx)
     }
+
+    // data section +++
+    @Override
+    Object visitAxis2_placement_3d(StepFileParser.Axis2_placement_3dContext ctx) {
+        StepFile.addAxis2Placement3d(currentId, [ctx.par().exp(1).REF_LITERAL().text.substring(1),
+                                                 ctx.par().exp(2).REF_LITERAL().text.substring(1),
+                                                 ctx.par().exp(3).REF_LITERAL().text.substring(1)])
+        return super.visitAxis2_placement_3d(ctx)
+    }
+
+    @Override
+    Object visitCartesian_point(StepFileParser.Cartesian_pointContext ctx) {
+        StepFile.addPoint(currentId, ctx.par().exp(1).par().exp()*.DOUBLE_NUMBER().text)
+        return super.visitCartesian_point(ctx)
+    }
+
+    @Override
+    Object visitColor_rgb(StepFileParser.Color_rgbContext ctx) {
+        StepFile.addCol(currentId, ctx.par().exp()[1..3]*.DOUBLE_NUMBER().text)
+        return super.visitColor_rgb(ctx)
+    }
+
+    @Override
+    Object visitDirection(StepFileParser.DirectionContext ctx) {
+        StepFile.addDir(currentId, ctx.par().exp(1).par().exp()*.DOUBLE_NUMBER().text)
+        return super.visitDirection(ctx)
+    }
+
+    @Override
+    Object visitEdge_loop(StepFileParser.Edge_loopContext ctx) {
+        StepFile.addEdgeLoop(currentId, ctx.par().exp(1).par().exp()*.REF_LITERAL().text*.substring(1))
+        return super.visitEdge_loop(ctx)
+    }
+
+    @Override
+    Object visitLine(StepFileParser.LineContext ctx) {
+        StepFile.addLine(currentId, [ctx.par().exp(1).REF_LITERAL().text.substring(1), ctx.par().exp(2).REF_LITERAL().text.substring(1)])
+        return super.visitLine(ctx)
+    }
+
 
     @Override
     Object visitEdge_curve(StepFileParser.Edge_curveContext ctx) {
@@ -98,31 +107,25 @@ final class StepToDslNative extends StepFileBaseVisitor {
     }
 
     @Override
-    Object visitData_oriented_edge(StepFileParser.Data_oriented_edgeContext ctx) {
+    Object visitOriented_edge(StepFileParser.Oriented_edgeContext ctx) {
         StepFile.addOrientedEdge(currentId, ctx.par().exp(3).REF_LITERAL().text.substring(1),
                                 ctx.par().exp(4).TRUE() ? true : false)
-        return super.visitData_oriented_edge(ctx)
+        return super.visitOriented_edge(ctx)
+    }
+
+
+    @Override
+    Object visitVector(StepFileParser.VectorContext ctx) {
+        StepFile.addVector(currentId, [ctx.par().exp(1).REF_LITERAL().text.substring(1), ctx.par().exp(2).DOUBLE_NUMBER().text])
+        return super.visitVector(ctx)
     }
 
     @Override
-    Object visitData_axis2_placement_3d(StepFileParser.Data_axis2_placement_3dContext ctx) {
-        StepFile.addAxis2Placement3d(currentId, [ctx.par().exp(1).REF_LITERAL().text.substring(1),
-                                                 ctx.par().exp(2).REF_LITERAL().text.substring(1),
-                                                 ctx.par().exp(3).REF_LITERAL().text.substring(1)])
-        return super.visitData_axis2_placement_3d(ctx)
-    }
-
-    @Override
-    Object visitData_edge_loop(StepFileParser.Data_edge_loopContext ctx) {
-        StepFile.addEdgeLoop(currentId, ctx.par().exp(1).par().exp()*.REF_LITERAL().text*.substring(1))
-        return super.visitData_edge_loop(ctx)
-    }
-
-    @Override
-    Object visitData_vertex_point(StepFileParser.Data_vertex_pointContext ctx) {
+    Object visitVertex_point(StepFileParser.Vertex_pointContext ctx) {
         StepFile.addVertexPoint(currentId, ctx.par().exp(1).REF_LITERAL().text.substring(1))
-        return super.visitData_vertex_point(ctx)
+        return super.visitVertex_point(ctx)
     }
+    // data section ---
 
     /**
      * @return The Groovy script rebuilding the STEP file with the DSL
@@ -137,11 +140,10 @@ final class StepToDslNative extends StepFileBaseVisitor {
         visit(tree)
     }
 
-    static void main(String[] args) {
+    static void main() {
         File step = new File('test.step')
         StepToDslNative stepToDsl = new StepToDslNative()
         String script = stepToDsl.convert(step)
-
 
         println script
         System.exit(0)
