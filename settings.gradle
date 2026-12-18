@@ -8,12 +8,12 @@ include 'cad-dsl', 'cad-groovy-dsl-lsp',
 
 /*
 ./gradlew clean
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-native:linkRelease
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl publishToMavenLocal
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-occt:installDist
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-step:installDist
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-freecad:installDist
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-runner:installDist
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl :cad-dsl-native:linkRelease
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl publishToMavenLocal
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl :cad-dsl-occt:installDist
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl :cad-dsl-step:installDist
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl :cad-dsl-freecad:installDist
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl :cad-dsl-runner:installDist
 cp cad-dsl-native/build/lib/main/release/libcad-dsl-native.so .
 # cad-dsl-native.dll: the same linkRelease on Windows (docs/building.adoc, OCCT with RapidJSON), copied here with the
 # DLLs of C:\occt-8.0.1\bin into occt-dll/: Windows has no rpath, the launcher finds them in native through PATH
