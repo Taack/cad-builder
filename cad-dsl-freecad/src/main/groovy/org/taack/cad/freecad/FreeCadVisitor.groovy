@@ -1,6 +1,7 @@
 package org.taack.cad.freecad
 
 import groovy.transform.CompileStatic
+import org.taack.cad.dsl.Color
 import org.taack.cad.dsl.CadParams
 import org.taack.cad.dsl.Closest
 import org.taack.cad.dsl.DisplayOption
@@ -48,6 +49,55 @@ class FreeCadVisitor implements ICadDslVisitor {
     @Override
     void visitBox(double length, double height, double thickness) {
         call('visitBox', length, height, thickness)
+    }
+
+    @Override
+    void visitShell(Shell shell) {
+        call('visitShell', shell.faces.collect { Shell.Face f -> face(f) })
+    }
+
+    // The faces of a shell as maps, built in shell_solid of cad_dsl_freecad.py
+    private static Map<String, Object> face(Shell.Face f) {
+        [surface  : surface(f.surface), sameSense: f.sameSense,
+         loops    : f.loops.collect { Shell.Loop l ->
+             [start: l.start, edges: l.edges.collect { Shell.Edge e -> [curve: curve(e.curve), to: e.to, reversed: e.reversed] }]
+         }] as Map<String, Object>
+    }
+
+    private static List<Vec> frame(Frame f) { [f.origin, f.z, f.x] }
+
+    private static Map<String, Object> surface(Shell.Surface s) {
+        switch (s) {
+            case Shell.Plane:
+                return [kind: 'plane', frame: frame(((Shell.Plane) s).frame)] as Map<String, Object>
+            case Shell.Conical:
+                Shell.Conical c = (Shell.Conical) s
+                return [kind: 'cone', frame: frame(c.frame), radius: c.radius, angle: c.angle] as Map<String, Object>
+            case Shell.Spherical:
+                Shell.Spherical p = (Shell.Spherical) s
+                return [kind: 'sphere', frame: frame(p.frame), radius: p.radius] as Map<String, Object>
+            case Shell.Toroidal:
+                Shell.Toroidal t = (Shell.Toroidal) s
+                return [kind: 'torus', frame: frame(t.frame), major: t.major, minor: t.minor] as Map<String, Object>
+            default:
+                BSplineSurface b = ((Shell.BSpline) s).surface
+                return [kind   : 'bspline', uDegree: b.uDegree, vDegree: b.vDegree, poles: b.poles, weights: b.weights,
+                        uMults : b.uMultiplicities, vMults: b.vMultiplicities, uKnots: b.uKnots, vKnots: b.vKnots] as Map<String, Object>
+        }
+    }
+
+    private static Map<String, Object> curve(Shell.Curve c) {
+        switch (c) {
+            case Shell.Conic:
+                Shell.Conic o = (Shell.Conic) c
+                return [kind: 'conic', frame: frame(o.frame), radius1: o.radius1, radius2: o.radius2] as Map<String, Object>
+            case Shell.BSplineEdge:
+                BSplineCurve b = ((Shell.BSplineEdge) c).curve
+                return [kind : 'bspline', degree: b.degree, poles: b.poles, weights: b.weights, mults: b.multiplicities,
+                        knots: b.knots] as Map<String, Object>
+            default:
+                return [kind: 'line'] as Map<String, Object>
+        }
     }
 
     @Override
@@ -325,8 +375,18 @@ class FreeCadVisitor implements ICadDslVisitor {
     }
 
     @Override
-    void visitSolidMirror(Vec pos, Vec dir) {
-        call('visitSolidMirror', pos, dir)
+    void visitSolidMirror(Vec pos, Vec dir, boolean clone) {
+        call('visitSolidMirror', pos, dir, clone)
+    }
+
+    @Override
+    void visitFaceColor(Color color, List<Vec> points) {
+        // the FreeCAD kernel colors whole parts only
+    }
+
+    @Override
+    void visitSolidScale(Vec center, double factor) {
+        call('visitSolidScale', center, factor)
     }
 
     @Override

@@ -1,6 +1,7 @@
 package org.taack.cad.dsl.feature
 
 import groovy.transform.CompileStatic
+import org.taack.cad.dsl.Color
 import org.taack.cad.dsl.DisplayOption
 import org.taack.cad.dsl.ICadDslVisitor
 import org.taack.cad.dsl.ICadDslVisitorWrapper
@@ -15,6 +16,7 @@ import org.taack.cad.dsl.geom.IConstruction
 import org.taack.cad.dsl.geom.ITrimmable2d
 import org.taack.cad.dsl.geom.Mirrored2d
 import org.taack.cad.dsl.geom.TrimmedCurve2d
+import org.taack.cad.dsl.geom.Shell
 import org.taack.cad.dsl.geom.Vec
 import org.taack.cad.dsl.geom.Vec2d
 import org.taack.cad.dsl.svg.SvgContour
@@ -351,6 +353,13 @@ final class RecordingVisitor implements ICadDslVisitor, ICadDslVisitorWrapper {
     }
 
     @Override
+    void visitShell(Shell shell) {
+        CadFeature f = add('shell', "shell of ${shell.faces.size()} faces")
+        if (!f.suppressed) kernel.visitShell(shell)
+        shape(f)
+    }
+
+    @Override
     void visitSphere(double radius, double radian1, double radian2) {
         CadFeature f = add('sphere', "sphere r${n(radius)}")
         if (!f.suppressed) kernel.visitSphere(radius, radian1, radian2)
@@ -548,8 +557,18 @@ final class RecordingVisitor implements ICadDslVisitor, ICadDslVisitorWrapper {
     }
 
     @Override
-    void visitSolidMirror(Vec pos, Vec dir) {
-        if (!add('mirror', "mirror about ${v(dir)}").suppressed) kernel.visitSolidMirror(pos, dir)
+    void visitSolidMirror(Vec pos, Vec dir, boolean clone) {
+        if (!add('mirror', "mirror about ${v(dir)}" + (clone ? ', copy' : '')).suppressed) kernel.visitSolidMirror(pos, dir, clone)
+    }
+
+    @Override
+    void visitFaceColor(Color color, List<Vec> points) {
+        if (!add('color', "color of ${points.size()} faces").suppressed) kernel.visitFaceColor(color, points)
+    }
+
+    @Override
+    void visitSolidScale(Vec center, double factor) {
+        if (!add('scale', "scale ${n(factor)}").suppressed) kernel.visitSolidScale(center, factor)
     }
 
     @Override

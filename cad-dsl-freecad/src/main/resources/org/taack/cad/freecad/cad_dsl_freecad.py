@@ -444,6 +444,179 @@ def open_geom(s, start):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Solids by their faces
+# ---------------------------------------------------------------------------------------------------------------------
+
+def frame_matrix(f, at):
+    """Matrix of the frame [origin, z, x], moved by at"""
+    o, z, x = vec(f[0]) + at, vec(f[1]), vec(f[2])
+    z.normalize(); x.normalize()
+    y = z.cross(x)
+    return App.Placement(o, App.Rotation(x, y, z, 'ZXY')).toMatrix()
+
+def shell_surface(s, at):
+    k = s['kind']
+    if k == 'bspline':
+        b = Part.BSplineSurface()
+        poles = [[vec(p) + at for p in row] for row in s['poles']]
+        b.buildFromPolesMultsKnots(poles, s['uMults'], s['vMults'], s['uKnots'], s['vKnots'], False, False,
+                                   s['uDegree'], s['vDegree'], s.get('weights'))
+        return b
+    if k == 'plane':
+        g = Part.Plane()
+    elif k == 'cone':
+        if abs(s['angle']) < 1e-12:
+            g = Part.Cylinder()
+            g.Radius = s['radius']
+        else:
+            r, a = s['radius'], s['angle']
+            g = Part.Cone(V(0, 0, 0), V(0, 0, 1), r, r + math.tan(a))
+    elif k == 'sphere':
+        g = Part.Sphere()
+        g.Radius = s['radius']
+    elif k == 'torus':
+        g = Part.Toroid()
+        # each radius set so that the major one stays the larger
+        if s['major'] > g.MinorRadius:
+            g.MajorRadius = s['major']
+            g.MinorRadius = s['minor']
+        else:
+            g.MinorRadius = s['minor']
+            g.MajorRadius = s['major']
+    else:
+        raise ValueError('shell: unknown surface ' + k)
+    g.transform(frame_matrix(s['frame'], at))
+    return g
+
+def shell_curve(c, at):
+    k = c['kind']
+    if k == 'line':
+        return None
+    if k == 'conic':
+        r1, r2 = c['radius1'], c['radius2']
+        if abs(r1 - r2) < 1e-12:
+            g = Part.Circle()
+            g.Radius = r1
+        else:
+            # the major radius along x
+            major, minor = max(r1, r2), min(r1, r2)
+            g = Part.Ellipse(V(major, 0, 0), V(0, minor, 0), V(0, 0, 0))
+            if r1 < r2:
+                g.rotate(App.Placement(V(), App.Rotation(V(0, 0, 1), 90)))
+        g.transform(frame_matrix(c['frame'], at))
+        return g
+    b = Part.BSplineCurve()
+    b.buildFromPolesMultsKnots([vec(p) + at for p in c['poles']], c['mults'], c['knots'], False, c['degree'], c.get('weights'))
+    return b
+
+def shell_edge(curve, a, b, reversed_):
+    """The edge from a to b on the curve (a line when None), the other way round when reversed_"""
+    pa, pb = (b, a) if reversed_ else (a, b)
+    if curve is None:
+        return Part.LineSegment(pa, pb).toShape()
+    if (pa - pb).Length < 1e-9:
+        if curve.isPeriodic():
+            ua = curve.parameter(pa)
+            ub = ua + curve.period()
+        else:
+            ua, ub = curve.FirstParameter, curve.LastParameter
+    else:
+        ua, ub = curve.parameter(pa), curve.parameter(pb)
+        if curve.isPeriodic():
+            while ub <= ua + 1e-12:
+                ub += curve.period()
+        elif curve.isClosed() and ub <= ua + 1e-12:
+            # a closed curve, not periodic: from its end, or to it
+            first, last = curve.FirstParameter, curve.LastParameter
+            close = (last - first) * 1e-9
+            if abs(ua - last) <= close:
+                ua = first
+            elif abs(ub - first) <= close:
+                ub = last
+    e = curve.toShape(ua, ub)
+    return e.reversed() if reversed_ else e
+
+def shell_opposite(a, b):
+    """Whether the edges go between the same ends the other way, through the same middle"""
+    def ends(e):
+        v = [e.firstVertex(True).Point, e.lastVertex(True).Point]
+        return v if e.Orientation == 'Forward' else v[::-1]
+
+    def middle(e):
+        return e.valueAt((e.FirstParameter + e.LastParameter) / 2)
+
+    (a0, a1), (b0, b1) = ends(a), ends(b)
+    tolerance = 1e-6
+    return (a0 - b1).Length < tolerance and (a1 - b0).Length < tolerance and \
+        (middle(a) - middle(b)).Length < tolerance
+
+
+def shell_wire(edges):
+    """The wire of the edges, end to end: their vertices take the gaps between them as their tolerance, as in the
+    OCCT kernel, the ends of an edge being where its curve passes, not quite the points of the STEP file"""
+    gap = 0
+    for a, b in zip(edges, edges[1:] + edges[:1]):
+        gap = max(gap, min((p - q).Length for p in (a.firstVertex(True).Point, a.lastVertex(True).Point)
+                           for q in (b.firstVertex(True).Point, b.lastVertex(True).Point)))
+    if gap > 1e-7:
+        for e in edges:
+            e.fixTolerance(gap * 1.01, Part.Vertex)
+    return Part.Wire(edges)
+
+
+def shell_face(f, at):
+    """A face of a shell on its surface, bounded by its loops, fixed by ShapeFix_Face"""
+    surface = shell_surface(f['surface'], at)
+    wires = []
+    built = []
+    for l in f['loops']:
+        p = vec(l['start']) + at
+        edges = []
+        for e in l['edges']:
+            to = vec(e['to']) + at
+            edge = shell_edge(shell_curve(e['curve'], at), p, to, e['reversed'])
+            # the seam of a closed surface: the same edge, both ways
+            seam = next((b for b in built if shell_opposite(b, edge)), None)
+            edge = edge if seam is None else seam.reversed()
+            built.append(edge)
+            edges.append(edge)
+            p = to
+        wires.append(shell_wire(edges))
+    def bounded(wire):
+        made = Part.Face(surface, wire)
+        made.validate()
+        return made
+
+    # the outer loop bounds the largest face, the others are cut in it: FreeCAD fails on a face made of them all,
+    # with B-splines on a closed surface
+    faces = [bounded(w) for w in wires]
+    outer = max(range(len(wires)), key=lambda i: faces[i].Area)
+    face = faces[outer]
+    if len(wires) > 1:
+        face.cutHoles([w for i, w in enumerate(wires) if i != outer])
+        face.validate()
+    if not f['sameSense']:
+        face.reverse()
+    return face
+
+
+def shell_solid(faces, at):
+    """The solid of the faces of a shell (see Shell of the DSL), moved by at: the faces are sewn, as by the OCCT kernel"""
+    made = []
+    for i, f in enumerate(faces):
+        try:
+            made.append(shell_face(f, at))
+        except Exception as e:
+            raise ValueError('shell: face %d (%s): %s' % (i + 1, f['surface']['kind'], e))
+    shell = Part.Shell(made).copy()
+    shell.sewShape()
+    solid = Part.Solid(shell)
+    if solid.Volume < 0:
+        solid.complement()
+    return solid
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Sketches
 # ---------------------------------------------------------------------------------------------------------------------
 
@@ -1073,6 +1246,9 @@ class Model:
         self.place(o, self.ax2())
         self.primitive(o)
 
+    def visitShell(self, faces):
+        self.primitive(self.static(shell_solid(faces, self.from_vec), 'Shell'))
+
     def visitSphere(self, radius, radian1, radian2):
         o = self.add('Part::Sphere', 'Sphere')
         self.num(o, 'Radius', radius)
@@ -1250,7 +1426,7 @@ class Model:
     def last_shape(self):
         return self.bool_shapes[-1][-1] if self.bool_shapes[-1] else self.shape
 
-    def visitSolidMirror(self, pos, direction):
+    def visitSolidMirror(self, pos, direction, clone=True):
         s = self.last_shape()
         if s is not None:
             o = self.add('Part::Mirroring', 'Mirror')
@@ -1259,19 +1435,38 @@ class Model:
             for c in ('x', 'y', 'z'):
                 self.bindings.append((o, 'Base.' + c, getattr(o.Base, c)))
             o.Normal = vec(direction)
-            self.primitive(o)
+            if clone:
+                self.primitive(o)
+            else:
+                self.replace(o)
+
+    def visitSolidScale(self, center, factor):
+        s = self.last_shape()
+        if s is not None:
+            self.recompute()
+            shape = s.Shape.copy()
+            shape.scale(factor, vec(center))
+            self.replace(self.static(shape, 'Scaled'))
+
+    def replace(self, o):
+        """o takes the place of the last solid, and of the current solid when it is the last one or there is none"""
+        shapes = self.bool_shapes[-1]
+        if not shapes:
+            self.shape = o
+        else:
+            if shapes.pop() is self.shape:
+                self.shape = o
+            shapes.append(o)
 
     def moved(self, pl, clone):
         s = self.last_shape()
         if s is None:
             return
         o = self.moved_copy(s, pl)
-        if not self.bool_shapes[-1]:
-            self.shape = o
-        else:
-            if not clone:
-                self.bool_shapes[-1].pop()
+        if clone and self.bool_shapes[-1]:
             self.bool_shapes[-1].append(o)
+        else:
+            self.replace(o)
 
     def visitSolidTranslate(self, distance):
         self.moved(App.Placement(vec(distance), App.Rotation()), False)

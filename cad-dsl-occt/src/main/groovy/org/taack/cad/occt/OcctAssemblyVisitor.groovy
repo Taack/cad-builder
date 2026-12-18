@@ -50,7 +50,9 @@ class OcctAssemblyVisitor implements ICadDslAssemblyVisitor {
             MemorySegment n = color ?
                     handle_CadNode__part__TopoDS_Shape_name_hasColor_r_g_b_a(shape, cString(arena, name), 1, color.r, color.g, color.b, color.a) :
                     handle_CadNode__part__TopoDS_Shape_name_hasColor_r_g_b_a(shape, cString(arena, name), 0, 0d, 0d, 0d, 1d)
-            new OcctPart(own(n, NativeLib::delete_handle_CadNode), shape)
+            n = own(n, NativeLib::delete_handle_CadNode)
+            ((CadDslVisitor) CadKernels.unwrap(solid)).applyFaceColors(n)
+            new OcctPart(n, shape)
         }
     }
 

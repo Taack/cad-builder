@@ -10,7 +10,12 @@
 #include "capi_internal.hxx"
 
 #include <AIS_InteractiveContext.hxx>
+#include <AIS_ColoredShape.hxx>
 #include <AIS_Shape.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <Aspect_DisplayConnection.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepBndLib.hxx>
@@ -291,6 +296,29 @@ extern "C" occ::handle<CadNode> *handle_CadNode__part__TopoDS_Shape_name_hasColo
     });
 }
 
+extern "C" void _CadNode__SetFaceColors__values_count_tolerance(occ::handle<CadNode> *part, const double *values, int count, double tolerance) {
+    TRACE("");
+    guard(__func__, [&] {
+        CadNode &node = **part;
+        node.faceColors.clear();
+        for (TopExp_Explorer x(node.shape, TopAbs_FACE); x.More(); x.Next()) {
+            const TopoDS_Face &face = TopoDS::Face(x.Current());
+            Bnd_Box box;
+            BRepBndLib::Add(face, box);
+            box.Enlarge(tolerance);
+            for (int i = 0; i < count; i++) {
+                const double *v = values + 7 * i;
+                gp_Pnt p(v[0], v[1], v[2]);
+                if (box.IsOut(p)) continue;
+                BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
+                if (!distance.IsDone() || distance.Value() > tolerance) continue;
+                node.faceColors.push_back({face, Quantity_ColorRGBA(Quantity_Color(v[3], v[4], v[5], Quantity_TOC_sRGB), static_cast<float>(v[6]))});
+                break;
+            }
+        }
+    });
+}
+
 extern "C" occ::handle<CadNode> *handle_CadNode__assembly__name(const char *name) {
     TRACE("");
     return guard(__func__, [&] {
@@ -329,7 +357,13 @@ extern "C" void _CadNode__SetFrames__index_count_values(occ::handle<CadNode> *as
 std::vector<occ::handle<AIS_Shape>> capi_display_assembly(const occ::handle<AIS_InteractiveContext> &context, const CadNode &assembly) {
     std::vector<occ::handle<AIS_Shape>> presentations;
     assembly.forEachPart(gp_Trsf(), [&](const CadNode &part, const gp_Trsf &location) {
-        occ::handle<AIS_Shape> prs = new AIS_Shape(part.shape);
+        occ::handle<AIS_Shape> prs;
+        if (part.faceColors.empty()) prs = new AIS_Shape(part.shape);
+        else {
+            occ::handle<AIS_ColoredShape> colored = new AIS_ColoredShape(part.shape);
+            for (const auto &fc : part.faceColors) colored->SetCustomColor(fc.first, fc.second.GetRGB());
+            prs = colored;
+        }
         prs->SetLocalTransformation(location);
         if (part.hasColor) {
             prs->SetColor(part.color);
@@ -459,6 +493,12 @@ struct StepAssemblyWriter {
         } else {
             l = shapeTool->AddShape(node.shape.Located(TopLoc_Location()), false);
             if (node.hasColor) colorTool->SetColor(l, Quantity_ColorRGBA(node.color, static_cast<float>(node.alpha)), XCAFDoc_ColorGen);
+            // the faces as in the shape added, without its location
+            TopLoc_Location inverse = node.shape.Location().Inverted();
+            for (const auto &fc : node.faceColors) {
+                TDF_Label face = shapeTool->AddSubShape(l, fc.first.Moved(inverse));
+                if (!face.IsNull()) colorTool->SetColor(face, fc.second, XCAFDoc_ColorSurf);
+            }
         }
         if (!node.name.empty()) TDataStd_Name::Set(l, TCollection_ExtendedString(node.name.c_str(), true));
         labels[&node] = l;

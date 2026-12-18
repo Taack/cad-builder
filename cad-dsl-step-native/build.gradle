@@ -5,8 +5,11 @@ plugins {
     id 'application'
 }
 
-description = 'Converts STEP files to CAD DSL scripts, with using native parser'
+description = 'Converts STEP files to CAD DSL scripts, reading them with no CAD kernel'
 ext.pomName = 'Groovy CAD DSL STEP Converter'
+
+// cad-dsl-native is loaded from java.library.path; it finds OCCT through its rpath (see docs/building.adoc, Native Library)
+def nativeLibDir = file("$rootDir/cad-dsl-native/build/lib/main/release").absolutePath
 
 repositories {
     mavenCentral()
@@ -19,27 +22,41 @@ java {
 }
 
 generateGrammarSource {
-    arguments += ["-visitor"]
+    arguments += ['-visitor']
 }
 
 dependencies {
-    // reads the STEP files, and runs the scripts made to check them
+    antlr 'org.antlr:antlr4:4.13.2'
+    implementation 'org.antlr:antlr4-runtime:4.13.2'
     implementation project(':cad-dsl')
-    implementation 'org.apache.commons:commons-collections4:4.6.0'
-    antlr "org.antlr:antlr4:4.13.2"
+    // runs the scripts written, to check them against the STEP files
+    runtimeOnly project(':cad-dsl-occt')
     testImplementation testFixtures(project(':cad-dsl'))
     testImplementation platform('org.junit:junit-bom:6.0.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// step2dsl <file.step> [script.groovy] [--check]: ./gradlew :cad-dsl-step:installDist, then build/install/step2dsl/bin/step2dsl
+// the ANTLR tool generates the parser, the runtime only is needed to run it
+configurations.api.setExtendsFrom(configurations.api.extendsFrom.findAll { it.name != 'antlr' })
+
+// step2dslNative <file.step> [directory] [--check]: ./gradlew :cad-dsl-step-native:installDist, then
+// build/install/step2dslNative/bin/step2dslNative
 application {
     mainClass = 'org.taack.cad.step.StepToDslNative'
     applicationName = 'step2dslNative'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
+
+tasks.named('run', JavaExec) {
+    dependsOn ':cad-dsl-native:linkRelease'
+    systemProperty 'java.library.path', nativeLibDir
 }
 
 test {
+    dependsOn ':cad-dsl-native:linkRelease'
+    systemProperty 'java.library.path', nativeLibDir
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     useJUnitPlatform()
 }
 

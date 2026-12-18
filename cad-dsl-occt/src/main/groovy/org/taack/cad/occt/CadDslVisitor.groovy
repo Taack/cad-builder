@@ -1,6 +1,7 @@
 package org.taack.cad.occt
 
 import groovy.transform.CompileStatic
+import org.taack.cad.dsl.Color
 import org.taack.cad.builder.*
 import org.taack.cad.dsl.CadDisplay
 import org.taack.cad.dsl.CadImages
@@ -197,6 +198,86 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
         Tr.cur "box($length, $height, $thickness) from: $fromVec, direction: $direction, directionNormal: $directionNormal, shape: $shape"
         boolShapes.peek() << shape
         if (!this.shape) this.shape = shape
+    }
+
+    @Override
+    void visitShell(Shell shell) {
+        double[] data = encode(shell, fromVec ?: new Vec())
+        MemorySegment shape
+        try (Arena arena = Arena.ofConfined()) {
+            shape = own(new_TopoDS_Shape__BRepBuilderAPI_Sewing__faces(arena.allocateFrom(ValueLayout.JAVA_DOUBLE, data), data.length, 1e-3d), NativeLib::delete_TopoDS_Shape)
+        }
+        if (shape == MemorySegment.NULL) throw new IllegalArgumentException("shell: ${lastError()}")
+        Tr.cur "shell of ${shell.faces.size()} faces from: $fromVec, shape: $shape"
+        boolShapes.peek() << shape
+        if (!this.shape) this.shape = shape
+    }
+
+    // see new_TopoDS_Shape__BRepBuilderAPI_Sewing__faces; the shell moved by at
+    private static double[] encode(Shell shell, Vec at) {
+        List<Double> data = [shell.faces.size() as double]
+        Closure<Void> point = { Vec p -> data.addAll([p.x + at.x, p.y + at.y, p.z + at.z]); null }
+        Closure<Void> frame = { Frame f ->
+            point(f.origin)
+            data.addAll([f.z.x, f.z.y, f.z.z, f.x.x, f.x.y, f.x.z])
+            null
+        }
+        Closure<Void> knots = { List<Integer> mults, List<Double> values ->
+            data << (values.size() as double)
+            mults.each { Integer m -> data << (m as double) }
+            data.addAll(values)
+            null
+        }
+        for (Shell.Face f in shell.faces) {
+            Shell.Surface s = f.surface
+            if (s instanceof Shell.Plane) {
+                data << 1d
+                frame(s.frame)
+            } else if (s instanceof Shell.Conical) {
+                data << 2d
+                frame(s.frame)
+                data.addAll([s.radius, s.angle])
+            } else if (s instanceof Shell.Spherical) {
+                data << 3d
+                frame(s.frame)
+                data << s.radius
+            } else if (s instanceof Shell.Toroidal) {
+                data << 4d
+                frame(s.frame)
+                data.addAll([s.major, s.minor])
+            } else if (s instanceof Shell.BSpline) {
+                BSplineSurface b = s.surface
+                data.addAll([5d, b.uDegree as double, b.vDegree as double, b.poles.size() as double, b.poles[0].size() as double, b.weights ? 1d : 0d])
+                b.poles.each { List<Vec> row -> row.each { Vec p -> point(p) } }
+                b.weights?.each { List<Double> row -> data.addAll(row) }
+                knots(b.uMultiplicities, b.uKnots)
+                knots(b.vMultiplicities, b.vKnots)
+            }
+            data.addAll([f.sameSense ? 1d : 0d, f.loops.size() as double])
+            for (Shell.Loop l in f.loops) {
+                point(l.start)
+                data << (l.edges.size() as double)
+                for (Shell.Edge e in l.edges) {
+                    Shell.Curve c = e.curve
+                    if (c instanceof Shell.Line) {
+                        data << 1d
+                    } else if (c instanceof Shell.Conic) {
+                        data << 2d
+                        frame(c.frame)
+                        data.addAll([c.radius1, c.radius2])
+                    } else if (c instanceof Shell.BSplineEdge) {
+                        BSplineCurve b = c.curve
+                        data.addAll([3d, b.degree as double, b.poles.size() as double, b.weights ? 1d : 0d])
+                        b.poles.each { Vec p -> point(p) }
+                        if (b.weights) data.addAll(b.weights)
+                        knots(b.multiplicities, b.knots)
+                    }
+                    point(e.to)
+                    data << (e.reversed ? 1d : 0d)
+                }
+            }
+        }
+        data as double[]
     }
 
     @Override
@@ -490,7 +571,7 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
     }
 
     @Override
-    void visitSolidMirror(Vec pos, Vec dir) {
+    void visitSolidMirror(Vec pos, Vec dir, boolean clone) {
         Tr.cur("visitSolidMirror ${boolShapes.peek()}")
 
         def shape = boolShapes.peek().empty ? shape : boolShapes.peek().last()
@@ -498,8 +579,27 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
             def mirror = own(new_gp_Trsf(), NativeLib::delete_gp_Trsf)
             _gp_Trsf__SetMirror__gp_Ax2(mirror, own(new_gp_Ax2__gp_Pnt_gp_Dir(gpPnt(pos), gpDir(dir)), NativeLib::delete_gp_Ax2))
             def mirrored_cut_1 = own(new_TopoDS_Shape__BRepBuilderAPI_Transform__Shape_gp_Trsf_bCopy(shape, mirror, 0), NativeLib::delete_TopoDS_Shape)
-            boolShapes.peek() << mirrored_cut_1
-            if (!this.shape) this.shape = mirrored_cut_1
+            if (clone) {
+                boolShapes.peek() << mirrored_cut_1
+                if (!this.shape) this.shape = mirrored_cut_1
+            } else {
+                replaceMoved(shape, mirrored_cut_1)
+                Vec n = dir * (1d / dir.distance(new Vec()))
+                moveColors(mirrored_cut_1) { Vec p -> p - n * (2 * (p - pos).cord(n)) }
+            }
+        }
+    }
+
+    @Override
+    void visitSolidScale(Vec center, double factor) {
+        Tr.cur("visitSolidScale ${boolShapes.peek()}")
+        def shape = boolShapes.peek().empty ? shape : boolShapes.peek().last()
+        if (shape) {
+            def scale = own(new_gp_Trsf(), NativeLib::delete_gp_Trsf)
+            _gp_Trsf__SetScale__gp_Pnt_s(scale, gpPnt(center), factor)
+            MemorySegment moved = own(new_TopoDS_Shape__BRepBuilderAPI_Transform__Shape_gp_Trsf_bCopy(shape, scale, 1), NativeLib::delete_TopoDS_Shape)
+            replaceMoved(shape, moved)
+            moveColors(moved) { Vec p -> center + (p - center) * factor }
         }
     }
 
@@ -510,7 +610,9 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
         if (shape) {
             def translate = own(new_gp_Trsf(), NativeLib::delete_gp_Trsf)
             _gp_Trsf__SetTranslation__gp_Vec(translate, gpVec(distance))
-            replaceMoved(shape, own(new_TopoDS_Shape__BRepBuilderAPI_Transform__Shape_gp_Trsf_bCopy(shape, translate, 0), NativeLib::delete_TopoDS_Shape))
+            MemorySegment moved = own(new_TopoDS_Shape__BRepBuilderAPI_Transform__Shape_gp_Trsf_bCopy(shape, translate, 0), NativeLib::delete_TopoDS_Shape)
+            replaceMoved(shape, moved)
+            moveColors(moved) { Vec p -> p + distance }
         }
     }
 
@@ -535,7 +637,11 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
             _gp_Trsf__SetRotation__gp_Vec(translate, own(new_gp_Ax1__p_dir(gpPnt(pos), gpDir(dir)), NativeLib::delete_gp_Ax1), angle)
             def moved = own(new_TopoDS_Shape__BRepBuilderAPI_Transform__Shape_gp_Trsf_bCopy(shape, translate, clone ? 1 : 0), NativeLib::delete_TopoDS_Shape)
             if (clone) boolShapes.peek() << moved
-            else replaceMoved(shape, moved)
+            else {
+                replaceMoved(shape, moved)
+                Trsf r = Trsf.rotation(dir, Math.toDegrees(angle), pos)
+                moveColors(moved) { Vec p -> r.apply(p) }
+            }
         }
 
     }
@@ -940,11 +1046,14 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
                 MemorySegment t = arena.allocateFrom(fileName)
                 MemorySegment s = shape ?: face
                 if (fileName.endsWith(".step")) {
-                    write_step(s, t)
+                    // the colors of faces are written by the writer of assemblies
+                    if (faceColors) write_step_assembly(part(s), t)
+                    else write_step(s, t)
                 } else if (fileName.endsWith(".stl")) {
                     write_stl(s, t)
                 } else if (fileName.endsWith(CadDisplay.GLTF_EXTENSION)) {
-                    if (!write_glb(s, t)) throw new IllegalStateException("display($fileName): ${lastError()}")
+                    boolean written = faceColors ? write_glb_assembly(part(s), 0, 0d, t) : write_glb(s, t)
+                    if (!written) throw new IllegalStateException("display($fileName): ${lastError()}")
                 } else {
                     OcctDisplayOptions.check(option, fileName)
                     dumpAssembly(part(s), 1920, 1080, t, o)
@@ -956,9 +1065,39 @@ class CadDslVisitor implements ICadDslVisitor, ICadDslFeatureShapes {
         }
     }
 
-    // A part of shape, without name nor color, for the functions of the C API rendering assemblies
-    private static MemorySegment part(MemorySegment shape) {
-        own(handle_CadNode__part__TopoDS_Shape_name_hasColor_r_g_b_a(shape, MemorySegment.NULL, 0, 0d, 0d, 0d, 1d), NativeLib::delete_handle_CadNode)
+    // A part of shape, without name nor color but the colors of its faces, for the functions of the C API rendering assemblies
+    private MemorySegment part(MemorySegment shape) {
+        MemorySegment node = own(handle_CadNode__part__TopoDS_Shape_name_hasColor_r_g_b_a(shape, MemorySegment.NULL, 0, 0d, 0d, 0d, 1d), NativeLib::delete_handle_CadNode)
+        applyFaceColors(node)
+        node
+    }
+
+    // the colors of faces of the current solid: x, y, z, then r, g, b, a, for each point
+    private final List<double[]> faceColors = []
+
+    @Override
+    void visitFaceColor(Color color, List<Vec> points) {
+        points.each { Vec p -> faceColors << ([p.x, p.y, p.z, color.r, color.g, color.b, color.a] as double[]) }
+    }
+
+    // The points of the colors of faces moved with the current solid
+    private void moveColors(MemorySegment moved, Closure<Vec> move) {
+        if (this.shape != moved) return
+        faceColors.each { double[] c ->
+            Vec p = move.call(new Vec(c[0], c[1], c[2]))
+            c[0] = p.x
+            c[1] = p.y
+            c[2] = p.z
+        }
+    }
+
+    /** Gives their colors to the faces of the part node of the current solid */
+    void applyFaceColors(MemorySegment node) {
+        if (!faceColors) return
+        double[] values = faceColors.collectMany { double[] c -> c.toList() } as double[]
+        try (Arena arena = Arena.ofConfined()) {
+            _CadNode__SetFaceColors__values_count_tolerance(node, arena.allocateFrom(ValueLayout.JAVA_DOUBLE, values), faceColors.size(), 1e-4d)
+        }
     }
 
     /**

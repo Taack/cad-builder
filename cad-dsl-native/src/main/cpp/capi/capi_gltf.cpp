@@ -4,7 +4,9 @@
 
 #include "capi_internal.hxx"
 
+#include <BRep_Builder.hxx>
 #include <BRepBndLib.hxx>
+#include <TopoDS_Compound.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <Bnd_Box.hxx>
 #include <Graphic3d_ArrayOfPrimitives.hxx>
@@ -105,9 +107,8 @@ void appendSegments(const occ::handle<Graphic3d_ArrayOfPrimitives> &lines, std::
     }
 }
 
-Tessellation capi_tessellate(const TopoDS_Shape &shape) {
-    capi_mesh_shape(shape);
-    Tessellation t;
+// The triangles of the faces of a shape already meshed
+void capi_triangles(const TopoDS_Shape &shape, Tessellation &t) {
     occ::handle<Graphic3d_ArrayOfTriangles> triangles = StdPrs_ShadedShape::FillTriangles(shape);
     if (!triangles.IsNull()) {
         for (int i = 1; i <= triangles->VertexNumber(); i++) {
@@ -123,6 +124,12 @@ Tessellation capi_tessellate(const TopoDS_Shape &shape) {
             for (int i = 0; i < triangles->VertexNumber(); i++) t.triangles.push_back(i);
         }
     }
+}
+
+Tessellation capi_tessellate(const TopoDS_Shape &shape) {
+    capi_mesh_shape(shape);
+    Tessellation t;
+    capi_triangles(shape, t);
     // the face boundaries, as the viewer draws them; a shape without faces is drawn by its edges
     if (TopExp_Explorer(shape, TopAbs_FACE).More())
         appendSegments(StdPrs_ShadedShape::FillFaceBoundaries(shape), t.segments);
@@ -302,12 +309,56 @@ private:
         return static_cast<int>(materials.size()) - 1;
     }
 
+    // The primitive of the triangles of faces meshed, empty when there are none
+    std::string triangles(const TopoDS_Shape &faces, int material) {
+        Tessellation t;
+        capi_triangles(faces, t);
+        if (t.triangles.empty()) return std::string();
+        int position = floatAccessor(t.positions, 3, "VEC3", TARGET_ARRAY_BUFFER, true);
+        int normal = floatAccessor(t.normals, 3, "VEC3", TARGET_ARRAY_BUFFER, false);
+        return object({field("attributes", object({field("POSITION", position), field("NORMAL", normal)})),
+                       field("indices", indexAccessor(t.triangles)), field("material", material), field("mode", MODE_TRIANGLES)});
+    }
+
     // Mesh of the part, -1 when it has neither faces nor edges
     int mesh(const CadNode &part) {
         auto found = meshOfPart.find(&part);
         if (found != meshOfPart.end()) return found->second;
         Tessellation t = capi_tessellate(part.shape);
         std::vector<std::string> primitives;
+        if (!part.faceColors.empty()) {
+            // a primitive for the faces of each color, the part color for the others
+            std::vector<std::pair<Quantity_ColorRGBA, TopoDS_Compound>> groups;
+            BRep_Builder builder;
+            TopoDS_Compound others;
+            builder.MakeCompound(others);
+            for (TopExp_Explorer x(part.shape, TopAbs_FACE); x.More(); x.Next()) {
+                auto colored = std::find_if(part.faceColors.begin(), part.faceColors.end(), [&](const auto &fc) { return fc.first.IsSame(x.Current()); });
+                if (colored == part.faceColors.end()) {
+                    builder.Add(others, x.Current());
+                    continue;
+                }
+                auto group = std::find_if(groups.begin(), groups.end(), [&](const auto &g) {
+                    return g.first.GetRGB().IsEqual(colored->second.GetRGB()) && g.first.Alpha() == colored->second.Alpha();
+                });
+                if (group == groups.end()) {
+                    groups.push_back({colored->second, TopoDS_Compound()});
+                    builder.MakeCompound(groups.back().second);
+                    group = groups.end() - 1;
+                }
+                builder.Add(group->second, x.Current());
+            }
+            double rgb[3] = {DEFAULT_COLOR[0], DEFAULT_COLOR[1], DEFAULT_COLOR[2]};
+            if (part.hasColor) part.color.Values(rgb[0], rgb[1], rgb[2], Quantity_TOC_RGB);
+            primitives.push_back(triangles(others, material(part.name, rgb, part.hasColor ? part.alpha : 1)));
+            for (const auto &g : groups) {
+                double c[3];
+                g.first.GetRGB().Values(c[0], c[1], c[2], Quantity_TOC_RGB);
+                primitives.push_back(triangles(g.second, material(part.name, c, g.first.Alpha())));
+            }
+            primitives.erase(std::remove(primitives.begin(), primitives.end(), std::string()), primitives.end());
+            t.triangles.clear();
+        }
         if (!t.triangles.empty()) {
             double rgb[3] = {DEFAULT_COLOR[0], DEFAULT_COLOR[1], DEFAULT_COLOR[2]};
             if (part.hasColor) part.color.Values(rgb[0], rgb[1], rgb[2], Quantity_TOC_RGB);

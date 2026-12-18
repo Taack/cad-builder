@@ -8,6 +8,8 @@
 #include "occt_capi.h"
 
 #include <Quantity_Color.hxx>
+#include <Quantity_ColorRGBA.hxx>
+#include <TopoDS_Face.hxx>
 #include <Standard_Transient.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Trsf.hxx>
@@ -90,6 +92,8 @@ public:
     Quantity_Color color;
     // opacity of the color, 1 for an opaque part
     double alpha = 1;
+    // faces of the shape with their own color, as found by _CadNode__SetFaceColors__values_count_tolerance
+    std::vector<std::pair<TopoDS_Face, Quantity_ColorRGBA>> faceColors;
     // Assembly
     std::vector<Component> components;
 

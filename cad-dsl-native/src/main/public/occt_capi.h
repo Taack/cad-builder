@@ -542,6 +542,20 @@ OCCT_CAPI TopoDS_Shape *new_TopoDS_Shape__StdPrs_BRepTextBuilder__Perform__pen(
 OCCT_CAPI TopoDS_Shape *new_TopoDS_Shape__BRepBuilderAPI_MakeWire__contours_face_u_v(
     const TopoDS_Face *face, double u, double v, double angle, const double *data, int size);
 
+/* A solid of faces sewn, as a STEP file gives them; tolerance is the widest gap accepted between a point and its
+   curve, the faces being sewn with the widest gap found. data (size doubles) holds the number of faces,
+   then for each face: its surface, 1 if its outward normal is the one of the surface (else 0), its number of loops,
+   and for each loop its start (x, y, z), its number of edges, and for each edge its curve, its end (x, y, z) and 1 if
+   it goes against its curve (else 0). A frame is its origin (x, y, z), its z and its x directions.
+   Surfaces: 1, plane, frame; 2, cylinder or cone, frame, radius, half-angle (radians, 0 for a cylinder);
+   3, sphere, frame, radius; 4, torus, frame, major and minor radii; 5, B-spline, u and v degrees, numbers of poles
+   along u and v, 1 if rational (else 0), the poles (x, y, z) row by row along u, their weights when rational, the
+   number of u knots, their multiplicities and their values, the same along v.
+   Curves: 1, line; 2, circle or ellipse, frame, radii along x and y; 3, B-spline, degree, number of poles, 1 if
+   rational, the poles, their weights when rational, the number of knots, their multiplicities and their values.
+   NULL if the data is wrong or the faces do not close (see occt_last_error). */
+OCCT_CAPI TopoDS_Shape *new_TopoDS_Shape__BRepBuilderAPI_Sewing__faces(const double *data, int size, double tolerance);
+
 /* The same, from position: x along direction, read from the normal side. */
 OCCT_CAPI TopoDS_Shape *new_TopoDS_Shape__BRepBuilderAPI_MakeWire__contours_pen(
     const gp_Pnt *position, const gp_Dir *normal, const gp_Dir *direction, const double *data, int size);
@@ -739,6 +753,11 @@ OCCT_CAPI int visualize(TopoDS_Shape *shape);
 /* name may be NULL. r, g, b are sRGB components in [0, 1], and a the alpha in [0, 1] (1 for opaque), used when hasColor
    is set. */
 OCCT_CAPI OCCT_HANDLE(CadNode) *handle_CadNode__part__TopoDS_Shape_name_hasColor_r_g_b_a(const TopoDS_Shape *shape, const char *name, int hasColor, double r, double g, double b, double a);
+
+/* Gives their own color to the faces of a part through points: count points of 7 values, x, y, z, then r, g, b (sRGB in
+   [0, 1]) and the alpha. A face is through a point closer to it than tolerance; the other faces keep the color of the
+   part. */
+OCCT_CAPI void _CadNode__SetFaceColors__values_count_tolerance(OCCT_HANDLE(CadNode) *part, const double *values, int count, double tolerance);
 
 /* An empty assembly; name may be NULL. */
 OCCT_CAPI OCCT_HANDLE(CadNode) *handle_CadNode__assembly__name(const char *name);

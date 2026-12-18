@@ -1,5 +1,6 @@
 package org.taack.cad.dsl
 
+import org.taack.cad.dsl.geom.Shell
 import org.taack.cad.dsl.geom.Vec
 import org.taack.cad.dsl.geom.Vec2d
 import org.taack.cad.dsl.geom.ArcOfCircle2d
@@ -20,6 +21,9 @@ interface ICadDslVisitor {
     void visitFromEnd(Vec2d pos)
 
     void visitBox(double length, double height, double thickness)
+
+    /** A solid of its faces sewn, placed from the current position */
+    void visitShell(Shell shell)
 
     /**
      * @param radian1 Latitude where the sphere starts, from -PI / 2
@@ -142,7 +146,11 @@ interface ICadDslVisitor {
 
     void visitAdapt3d(ITrimmable2d trimmed2dCurve, Vec dirX, Vec dirY)
 
-    void visitSolidMirror(Vec pos, Vec dir)
+    void visitSolidMirror(Vec pos, Vec dir, boolean clone)
+
+    void visitSolidScale(Vec center, double factor)
+
+    void visitFaceColor(Color color, List<Vec> points)
 
     void visitSolidTranslate(Vec distance)
 

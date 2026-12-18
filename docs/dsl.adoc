@@ -80,8 +80,14 @@ other (see <<Checking a Model>>) and placed in the same assembly.
 `common` work on it, and their result becomes the current solid. Another solid made at the root, outside of their
 closures, is ignored: make it in a `fuse { ... }`. The prism of a face is fused to the current solid at the root (a
 `hole` is cut from it), and is one of the solids of the closure in a `cut`, `fuse` or `common`.
-* *Moves.* In a closure, `translate`, `rotate` and `mirror` move the last solid made in it. At the root, they move the
-current solid. `rotate(..., true)` and `mirror` keep the solid and add the moved copy.
+* *Moves.* In a closure, `translate`, `rotate`, `mirror` and `scale` move the last solid made in it. At the root, they
+move the current solid. `rotate(..., true)` and `mirror(pos, dir)` keep the solid and add the moved copy;
+`mirror(pos, dir, false)` replaces the solid by its mirror image. `scale(factor, center)` scales the solid from center,
+the origin by default.
+* *Colors of faces.* `color(color, points...)` gives the color to the faces of the current solid through the points,
+as a STEP file colors some faces of a part: the other faces keep the color of the part. The points move with the solid;
+the faces are found when the part is made or the solid displayed, and keep their color in images, STEP and glTF files.
+The FreeCAD kernel colors whole parts only.
 * *Operations in a closure.* In a closure, `cut`, `fuse` and `common` work on the last solid made in it, the one they
 are called on, and their result takes its place: in a `cut`, `box(4, 4, 20).cut { ... }` shortens the bar, which is
 then cut from the current solid; the solids of the inner closure leave the current solid alone.
@@ -698,6 +704,63 @@ static CadDslSolid solidUnderPlate() {
 
 .Plate Result
 image::images/cad-plate.png[]
+
+[[shells]]
+== Solids by Their Faces
+
+`shell { ... }` makes a solid of its faces, as a STEP file gives them (an `ADVANCED_BREP_SHAPE_REPRESENTATION`), and
+sews them: it rebuilds the solids no feature describes, free-form ones above all, and the STEP to DSL converter writes
+them so (see xref:usage.adoc#step-to-dsl-native[STEP to DSL, Natively]). Each face is its surface, then its loops, the
+outer one first:
+
+* `planeFace(frame)`, `cylindricalFace(frame, radius)`, `conicalFace(frame, radius, angle)` (the half-angle in degrees),
+  `sphericalFace(frame, radius)`, `toroidalFace(frame, major, minor)`, their axis the z of the frame; `bsplineFace(surface)`,
+  a `BSplineSurface` of degrees, poles, multiplicities and knots along u and v, and weights when it is rational, as
+  STEP's `B_SPLINE_SURFACE_WITH_KNOTS` and OCCT's `Geom_BSplineSurface`;
+* a last argument `false` when the outward normal of the face is the opposite of the one of its surface (STEP's
+  `same_sense`);
+* `loop(start) { ... }`, its edges going counterclockwise around the outward normal, each one from the end of the one
+  before: `line(to)`, `circle(frame, radius, to)` and `ellipse(frame, major, minor, to)` counterclockwise around the z of
+  their frame, `bspline(curve, to)` along a `BSplineCurve`; a last argument `true` when the edge goes against its curve.
+  A whole circle goes from a point back to it; a seam, the edge where a closed surface meets itself, is gone along
+  twice, up and down.
+
+The faces are placed from the current position. The OCCT kernel sews them with the widest gap between a point and its
+curve: the points may be rounded, or off their curves by the tolerance of the file they come from. The FreeCAD kernel
+builds each face on the largest of its loops, cuts the others in it, then sews the faces.
+
+.A Solid with a B-spline Face
+[source,groovy]
+----
+static CadDslSolid roof() {
+    BSplineSurface roof = new BSplineSurface(2, 1, [
+            [v(0, 0, 10), v(0, 10, 10)],
+            [v(5, 0, 14), v(5, 10, 14)],
+            [v(10, 0, 14), v(10, 10, 14)]], [3, 3], [2, 2], [0, 1], [0, 1])
+    BSplineCurve front = new BSplineCurve(2, [v(0, 0, 10), v(5, 0, 14), v(10, 0, 14)], [3, 3], [0, 1])
+    BSplineCurve back = new BSplineCurve(2, [v(0, 10, 10), v(5, 10, 14), v(10, 10, 14)], [3, 3], [0, 1])
+    cd().shell {
+        planeFace(new Frame(v(0, 0, 0), -Vec.vZ)) {
+            loop(v(0, 0, 0)) { line(v(0, 10, 0)); line(v(10, 10, 0)); line(v(10, 0, 0)); line(v(0, 0, 0)) }
+        }
+        bsplineFace(roof) {
+            loop(v(0, 0, 10)) {
+                bspline(front, v(10, 0, 14))
+                line(v(10, 10, 14))
+                bspline(back, v(0, 10, 10), true)
+                line(v(0, 0, 10))
+            }
+        }
+        planeFace(new Frame(v(0, 0, 0), -Vec.vY)) {
+            loop(v(0, 0, 0)) { line(v(10, 0, 0)); line(v(10, 0, 14)); bspline(front, v(0, 0, 10), true); line(v(0, 0, 0)) }
+        }
+        // ... the back and the sides
+    }
+}
+----
+
+.Shell Result
+image::images/cad-shell.png[]
 
 == Text
 

@@ -101,6 +101,20 @@ class CadDsl extends CadDslSolid implements CadDslBase {
         this
     }
 
+    /**
+     * Make a solid of its faces, as a STEP file gives them, sewn together: see {@link CadDslShell}. The faces are
+     * placed from the current position.
+     */
+    CadDslSolid shell(@DelegatesTo(value = CadDslShell, strategy = Closure.DELEGATE_FIRST) Closure c) {
+        CadDslShell faces = new CadDslShell()
+        c.delegate = faces
+        c.resolveStrategy = Closure.DELEGATE_FIRST
+        c.call()
+        if (!faces.shell.faces) throw new IllegalArgumentException('A shell without face')
+        visitor.visitShell(faces.shell)
+        new CadDslSolid(visitor: visitor)
+    }
+
     CadDslSolid box(Number length, Number height, Number thickness) {
         visitor.visitBox(length.toDouble(), height.toDouble(), thickness.toDouble())
         new CadDslSolid(visitor: visitor)

@@ -186,4 +186,36 @@ class MeasureTest {
         cut.cut { position(new Vec(0, 0, 0)) { box(5, 20, 30) } }
         assertEquals(3000d, cut.measure().volume, 1e-3d)
     }
+
+    @Test
+    void "A scaled solid"() {
+        def m = box(new Vec(0, 0, 0)).scale(2, new Vec(10, 0, 0)).measure()
+        assertEquals(48000d, m.volume, TOLERANCE)
+        assertVec(new Vec(-10, 0, 0), m.min)
+        assertVec(new Vec(10, 40, 60), m.max)
+    }
+
+    @Test
+    void "A mirrored solid, without its copy"() {
+        def m = box(new Vec(0, 0, 0)).mirror(new Vec(20, 0, 0), Vec.vX, false).measure()
+        assertEquals(6000d, m.volume, TOLERANCE)
+        assertVec(new Vec(35, 10, 15), m.center)
+    }
+
+    @Test
+    void "Faces of their own color, moved with the solid, written in the STEP file"() {
+        File step = new File(dir, 'colored.step')
+        CadDsl s = cd()
+        s.box(20, 10, 5)
+        s.cut { position(new Vec(10, 5, 0)) { cylinder(2, 5) } }
+        // the face x = 0, and the wall of the hole
+        s.color(Color.RED, new Vec(0, 5, 2.5))
+        s.color(Color.BLUE, new Vec(8, 5, 2.5))
+        s.translate(new Vec(100, 0, 0))
+        s.display(step.path)
+        String text = step.text
+        assertTrue(text.contains("DRAUGHTING_PRE_DEFINED_COLOUR('red')"), text)
+        assertTrue(text.contains("DRAUGHTING_PRE_DEFINED_COLOUR('blue')"), text)
+        assertEquals(2, text.count('STYLED_ITEM('))
+    }
 }

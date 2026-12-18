@@ -253,3 +253,62 @@ fails at runtime.
 
 A part published again under the same version is taken by the next run: the runner opens the jars again for each run.
 A new version, or a new library, needs the Gradle project reloaded in the IDE.
+
+[[step-to-dsl-native]]
+== STEP to DSL, Natively
+
+`step2dslNative` (`cad-dsl-step-native`) converts a STEP file to a class written with the DSL, in the style of the
+models written by hand. It reads the STEP file itself (an ANTLR grammar of ISO 10303-21), with no CAD kernel, unlike
+xref:freecad.adoc#step-to-dsl[`step2dsl`], which reads it in FreeCAD.
+
+It keeps the assembly tree of the file: a part per product, written once however often it is placed, with its color and
+its name, and a sub-assembly per sub-assembly. Each solid is recognized from its faces, from the simplest to the most
+general form:
+
+* a 2.5D solid along an axis, all its faces normal or parallel to it (planes, cylinders, and faces swept along it by a
+  B-spline): its sections between the heights of its vertices,
+  each loop found in consecutive sections a prism, fused when it is an outer loop, cut when it is a hole;
+* a solid of revolution: its profile in a half-plane through the axis, made of the meridians of its faces;
+* a 2.5D solid whose top or bottom edges are rounded: the prisms of the solid with sharp edges, then `topZ().fillet(r)`
+  (or `butZ()`, `topX()`...), before the holes are cut unless their edges are rounded too;
+* a 2.5D base, or a base of revolution, and its features: the holes and bosses of revolution, the pockets bounded by
+  planes normal to the axes (a slot, a flat), cut from the base or fused to it;
+* else the solid as its faces, as the STEP file gives them, with `shell { ... }` (see
+  xref:dsl.adoc#shells[Solids by Their Faces]): exact, free-form faces included, but long; the B-splines, and the faces
+  of the solids of many faces, go in classes beside the class of the part (`<Class>Splines1`, `<Class>Faces1`...), a
+  class of the JVM holding at most 65535 constants. The points, the frames and the radii used more than once in a
+  shell become variables (`p1`, `f1`, `r1`...);
+* else, when a face is of a surface the DSL has not (an offset...), the bounding box of the solid, noted in the class.
+
+The faces of a color of their own, not the one of their part, get it back by `s.color(Color.RED, new Vec(...))`, a
+point inside each face; the B-spline faces keep the color of their part.
+
+A solid the same as an earlier one but for a move is not written again: the part is built by the method of the earlier
+one, and placed where it is. A solid the same as an earlier one but mirrored or scaled is written from it, as
+`left().mirror(new Vec(), Vec.vX, false)` or `left().scale(1.5d)`, then moved. Both are found on the vertices and the
+middles of the edges of the solids.
+
+The shapes are then written as primitives when they are (`box`, `cylinder`, `cone`, `sphere`), the profiles as
+`Outline` when they are lines with fillets, or circles, in `Frame.xy`, `xz` or `yz` for the principal planes. A profile
+of B-splines, or of more than 8 segments, is the path of an SVG drawing, `svg('M ... C ... Z', width)`: its lines, arcs,
+and the Bezier curves of its B-splines (of degree 3 at most, not rational), exact. The same
+shape at several places is written once, in a loop over the list of its positions. The same shape turned around an
+axis by the same angle, 3 times or more (holes on a circle, radial holes, teeth), is written once, then turned:
+`for (int i = 1; i < 6; i++) rotate(center, axis, 60d, true)`. The numbers and the vectors written
+more than once become constants, named after their role (`R_` for a radius, `L_` for a length, `C_` for a coordinate).
+
+[source,bash]
+----
+./gradlew :cad-dsl-step-native:installDist
+cad-dsl-step-native/build/install/step2dslNative/bin/step2dslNative part.step out --check   # <1>
+cad-dsl-occt/build/install/cad-dsl/bin/cad-dsl out/PartMain.groovy                             # <2>
+----
+
+<1> Writes `out/Part.groovy`, the `@CompileStatic` class, and `out/PartMain.groovy`, the script displaying it.
+`--check` runs the script with OCCT, and prints how far what it builds is from the STEP file (the volume of their
+symmetric difference). When the booleans of OCCT fail on solids sharing their faces, it compares their volumes, areas and
+centers instead, and says so. `java.library.path` must lead to `cad-dsl-native`, as for `cad-dsl`.
+<2> Opens the viewer, or writes the model to the file given after the script.
+
+Not recognized as features yet: fillets on some of the edges of a face only, chamfers, holes that cut the outline of a
+face of the base, and free-form faces (B-spline surfaces, threads): such solids are written as their faces.

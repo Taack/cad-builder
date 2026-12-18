@@ -87,8 +87,30 @@ class CadDslSolid implements CadDslBase {
         this
     }
 
-    CadDslSolid mirror(Vec pos, Vec dir) {
-        visitor.visitSolidMirror(pos, dir)
+    /**
+     * The solid mirrored through the plane at pos, normal to dir
+     * @param clone Keep the solid and add the mirrored copy (the default), else the mirrored solid replaces it
+     */
+    CadDslSolid mirror(Vec pos, Vec dir, boolean clone = true) {
+        visitor.visitSolidMirror(pos, dir, clone)
+        this
+    }
+
+    /**
+     * Gives the color to the faces of the solid through the points, as a STEP file colors some faces of a part: the
+     * other faces keep the color of the part. The points move with the solid; the faces are found when the part is
+     * made, or the solid displayed, a face through a point closer to it than 1e-4.
+     */
+    CadDslSolid color(Color color, Vec... points) {
+        visitor.visitFaceColor(color, points.toList())
+        this
+    }
+
+    /**
+     * The solid scaled by factor from center: a homothety, the mirrored solid when factor is negative
+     */
+    CadDslSolid scale(Number factor, Vec center = new Vec()) {
+        visitor.visitSolidScale(center, factor.toDouble())
         this
     }
 
