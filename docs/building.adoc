@@ -8,23 +8,23 @@ xref:../README.adoc[Back to the README]
 `./gradlew cad-dsl:build` only needs JDK 25, `cad-dsl-freecad` and `cad-dsl-step` FreeCAD 1.0 or later. The native part requires https://github.com/Open-Cascade-SAS/OCCT[Open CASCADE Technology] 8.0 (C++17).
 Use your distribution package if it ships 8.0, otherwise build it from source:
 
-.Build OCCT 8.0.1 into a local prefix
+.Build OCCT 8.0.2 into a local prefix
 [source,bash]
 ----
-git clone --depth 1 --branch V8_0_1 https://github.com/Open-Cascade-SAS/OCCT.git occt
+git clone --depth 1 --branch V8_0_2 https://github.com/Open-Cascade-SAS/OCCT.git occt
 cmake -S occt -B occt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=$HOME/.local/occt-8.0.1 -DUSE_FREETYPE=ON -DUSE_TBB=ON
+      -DCMAKE_INSTALL_PREFIX=$HOME/.local/occt-8.0.2 -DUSE_FREETYPE=ON -DUSE_TBB=ON
 cmake --build occt/build && cmake --install occt/build
 ----
 
 Gradle looks for OCCT in `-PocctHome=<prefix>`, then the `OCCT_HOME` environment variable,
 then `/usr` (Linux) or `/opt/homebrew` (macOS); Windows has no default. It links every `TK*` toolkit found in `<prefix>/lib`.
-To avoid passing it each time, add `occtHome=/home/<you>/.local/occt-8.0.1` to `~/.gradle/gradle.properties`.
+To avoid passing it each time, add `occtHome=/home/<you>/.local/occt-8.0.2` to `~/.gradle/gradle.properties`.
 
 .Run the tests
 [source,bash]
 ----
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1 cad-dsl-occt:test
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2 cad-dsl-occt:test
 ./gradlew cad-dsl-freecad:test cad-dsl-step:test
 ./gradlew cad-dsl-occt:test --rerun <1>
 ./gradlew cad-dsl-occt:test --rerun --tests 'org.taack.cad.dsl.HelixTest' <2>
@@ -48,16 +48,16 @@ The native part builds with Visual C++ (Visual Studio 2022 or later, with the _D
 which Gradle finds by itself. Build OCCT in a PowerShell with the x64 Visual Studio environment, which provides CMake and Ninja.
 The _Developer PowerShell for VS_ shortcut of the Start menu targets 32-bit x86: neither Gradle, which builds `cad-dsl-native` for x64, nor the JVM could use the result.
 
-.Build OCCT 8.0.1 on Windows
+.Build OCCT 8.0.2 on Windows
 [source,powershell]
 ----
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
 Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
-git clone --depth 1 --branch V8_0_1 https://github.com/Open-Cascade-SAS/OCCT.git occt
+git clone --depth 1 --branch V8_0_2 https://github.com/Open-Cascade-SAS/OCCT.git occt
 git clone --depth 1 https://github.com/Tencent/rapidjson.git
 cmake -S occt -B occt/build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-      -DCMAKE_INSTALL_PREFIX=C:/occt-8.0.1 -DINSTALL_DIR_LAYOUT=Unix `
+      -DCMAKE_INSTALL_PREFIX=C:/occt-8.0.2 -DINSTALL_DIR_LAYOUT=Unix `
       -DBUILD_MODULE_Draw=OFF -DUSE_FREETYPE=OFF `
       -DUSE_RAPIDJSON=ON -D3RDPARTY_RAPIDJSON_DIR="$PWD/rapidjson" -D3RDPARTY_RAPIDJSON_INCLUDE_DIR="$PWD/rapidjson/include"
 cmake --build occt/build; cmake --install occt/build
@@ -76,11 +76,11 @@ The OCCT DLLs must be in `PATH` when the tests run (see <<native-library-windows
 
 [source,powershell]
 ----
-$env:PATH = "C:\occt-8.0.1\bin;$env:PATH"
-.\gradlew -PocctHome=C:/occt-8.0.1 cad-dsl-occt:test
+$env:PATH = "C:\occt-8.0.2\bin;$env:PATH"
+.\gradlew -PocctHome=C:/occt-8.0.2 cad-dsl-occt:test
 ----
 
-In `gradle.properties`, write the prefix with forward slashes: `occtHome=C:/occt-8.0.1`.
+In `gradle.properties`, write the prefix with forward slashes: `occtHome=C:/occt-8.0.2`.
 Build the library with `.\gradlew :cad-dsl-native:linkRelease` rather than `:cad-dsl-native:build`:
 the C++ unit test (`src/test/cpp`) uses X11 and does not compile on Windows.
 
@@ -140,10 +140,10 @@ machine without any (a server converting STEP files to images and glTF), build O
 [source,bash]
 ----
 cmake -S occt -B occt/build-egl -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=$HOME/.local/occt-8.0.1-egl -DUSE_FREETYPE=ON -DUSE_TBB=ON \
+      -DCMAKE_INSTALL_PREFIX=$HOME/.local/occt-8.0.2-egl -DUSE_FREETYPE=ON -DUSE_TBB=ON \
       -DUSE_XLIB=OFF -DUSE_TK=OFF -DBUILD_MODULE_Draw=OFF
 cmake --build occt/build-egl && cmake --install occt/build-egl
-./gradlew -PocctHome=$HOME/.local/occt-8.0.1-egl :cad-dsl-native:linkRelease
+./gradlew -PocctHome=$HOME/.local/occt-8.0.2-egl :cad-dsl-native:linkRelease
 ----
 
 `cad-dsl-native` sees that this OCCT does not link `libX11`, and renders through EGL into an off-screen buffer: on the
@@ -170,7 +170,7 @@ The `cad-dsl.bat` launcher reads `CAD_DSL_OPTS` too: `$env:CAD_DSL_OPTS = "-Djav
 * OCCT: Windows has no rpath. The `bin` directory of the OCCT install, and those of the third party DLLs it was built with,
 must be in `PATH`, on the build machine as on any other.
 When they are missing, loading fails with `UnsatisfiedLinkError: ...cad-dsl-native.dll: Can't find dependent libraries`.
-* The Windows distribution of `cad-dsl-runner` ships `cad-dsl-native.dll` and the DLLs of `C:\occt-8.0.1\bin` in its
+* The Windows distribution of `cad-dsl-runner` ships `cad-dsl-native.dll` and the DLLs of `C:\occt-8.0.2\bin` in its
 `native` directory: its launcher adds that directory to `PATH`, so it needs no OCCT install. Its jars are those built on
 Linux: the bindings generated by jextract do not depend on the platform (the build makes their `C_LONG` layout,
 64 bits on Linux and 32 on Windows, neutral; the C API uses no `long`).
