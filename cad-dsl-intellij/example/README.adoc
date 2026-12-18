@@ -23,7 +23,7 @@ repository:
 ./gradlew -p parts publishToMavenLocal
 ----
 . Install the plugin: `./gradlew :cad-dsl-intellij:buildPlugin`, then _Settings | Plugins | ⚙ | Install Plugin from Disk_
-with `cad-dsl-intellij/build/distributions/cad-dsl-intellij-0.1.zip`. Or `./gradlew :cad-dsl-intellij:runIde` for an
+with the zip of `cad-dsl-intellij/build/distributions`. Or `./gradlew :cad-dsl-intellij:runIde` for an
 IDE with the plugin.
 . In _Settings | Tools | CAD DSL_, set the runner to `<repository>/cad-dsl-runner/build/install/cad-dsl-runner` and the
 native library to `<repository>/cad-dsl-native/build/lib/main/release`: they are only found by themselves in cad-builder.

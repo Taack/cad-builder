@@ -23,7 +23,7 @@ sourceSets {
 }
 
 dependencies {
-    cadImplementation 'org.taack:cad-dsl:0.4'
+    cadImplementation 'org.taack:cad-dsl:0.8_SNAPSHOT'
     // parts shared as a jar, see parts/
     cadImplementation 'org.example.cad:parts:0.1'
 }

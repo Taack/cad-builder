@@ -64,6 +64,23 @@ public class CadRunnerIntegrationTest extends BasePlatformTestCase {
         assertEquals(List.of("cylinder r2 × 10", "cut.groovy", 2), List.of(cylinder.label(), cylinder.file(), cylinder.line()));
     }
 
+    public void testAShellIsAFeatureWithItsShape() throws Exception {
+        CadRunResult result = run(script("tetra.groovy", """
+                Vec o = new Vec(), x = new Vec(10, 0, 0), y = new Vec(0, 10, 0), z = new Vec(0, 0, 10)
+                cd().shell {
+                    planeFace(new Frame(o, -Vec.vZ)) { loop(o) { line(y); line(x); line(o) } }
+                    planeFace(new Frame(o, -Vec.vY)) { loop(o) { line(x); line(z); line(o) } }
+                    planeFace(new Frame(o, -Vec.vX)) { loop(o) { line(z); line(y); line(o) } }
+                    planeFace(new Frame(x, new Vec(1, 1, 1))) { loop(x) { line(y); line(z); line(x) } }
+                }.scale(2).display()"""));
+        assertNull(result.trace(), result.error());
+        assertEquals(1, result.models().size());
+        List<CadFeature> features = result.features().getFirst().children();
+        assertEquals(List.of("shell", "scale"), features.stream().map(CadFeature::kind).toList());
+        assertEquals(List.of("shell of 4 faces", "tetra.groovy", 2),
+                List.of(features.getFirst().label(), features.getFirst().file(), features.getFirst().line()));
+    }
+
     public void testARollBackRunsTheScriptUpToAFeatureUntilRolledForward() throws Exception {
         CadPreview preview = CadPreview.getInstance(getProject());
         CadRunRequest request = new CadRunRequest(script("cut.groovy", "cd().box(10, 10, 5).cut {\n    cylinder(2, 10)\n}.display()").toString(), List.of());

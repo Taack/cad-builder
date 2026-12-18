@@ -61,6 +61,27 @@ public class CadScriptsTest extends LightJavaCodeInsightFixtureTestCase {
         assertEquals("java.lang.Math", sqrt.getContainingClass().getQualifiedName());
     }
 
+    public void testShellFacesLoopsAndEdgesResolve() {
+        String shell = """
+                def f = new Frame(new Vec(), Vec.vZ)
+                cd().shell {
+                    planeFace(f) {
+                        loop(new Vec()) { line(new Vec(1, 0, 0)); circle(f, 1, new Vec(), true) }
+                    }
+                    cylindricalFace(f, 5, false) {}
+                }.scale(2).mirror(new Vec(), Vec.vX, false).color(Color.RED, new Vec())
+                """;
+        assertMethodOf(shell, "shell", "org.taack.cad.dsl.CadDsl");
+        assertMethodOf(shell, "planeFace", "org.taack.cad.dsl.CadDslShell");
+        assertMethodOf(shell, "cylindricalFace", "org.taack.cad.dsl.CadDslShell");
+        assertMethodOf(shell, "loop", "org.taack.cad.dsl.CadDslShell.Loops");
+        assertMethodOf(shell, "line", "org.taack.cad.dsl.CadDslShell.Edges");
+        assertMethodOf(shell, "circle", "org.taack.cad.dsl.CadDslShell.Edges");
+        assertMethodOf(shell, "scale", "org.taack.cad.dsl.CadDslSolid");
+        assertMethodOf(shell, "mirror", "org.taack.cad.dsl.CadDslSolid");
+        assertMethodOf(shell, "color", "org.taack.cad.dsl.CadDslSolid");
+    }
+
     public void testFirstStatementHasARunMarker() {
         GroovyFile script = groovy("rail.groovy", "// a rail\ncd().box(1, 2, 3).display()\ncd()");
         CadRunLineMarkerContributor markers = new CadRunLineMarkerContributor();
@@ -72,6 +93,16 @@ public class CadScriptsTest extends LightJavaCodeInsightFixtureTestCase {
 
     private GroovyFile groovy(String name, String text) {
         return (GroovyFile) myFixture.configureByText(name, text);
+    }
+
+    // The first call of method in text, with arguments or a closure, resolves to a method of the class
+    private void assertMethodOf(String text, String method, String className) {
+        java.util.regex.Matcher call = java.util.regex.Pattern.compile("\\b" + method + "\\s*[({]").matcher(text);
+        assertTrue("No call of " + method, call.find());
+        int at = call.start() + 1;
+        PsiMethod resolved = (PsiMethod) resolveAtCaret(text.substring(0, at) + "<caret>" + text.substring(at));
+        assertEquals(method, resolved.getName());
+        assertEquals(className, resolved.getContainingClass().getQualifiedName());
     }
 
     private PsiElement resolveAtCaret(String text) {
