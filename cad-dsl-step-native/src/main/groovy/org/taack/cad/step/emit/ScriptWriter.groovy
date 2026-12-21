@@ -185,7 +185,8 @@ final class ScriptWriter {
             /*
              * Displays ${model.fileName} converted, or writes it to the file given (.step, .stl, .png...)
              */
-            ${className}.${entry}().display(args ? args[0] : null)
+            if (args) ${className}.${entry}().display(args[0])
+            else ${className}.${entry}().display()
             """.stripIndent()
         Map<String, String> companions = new LinkedHashMap<>()
         if (splinesApart) {

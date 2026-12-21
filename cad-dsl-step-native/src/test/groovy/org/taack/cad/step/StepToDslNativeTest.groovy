@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import org.taack.cad.dsl.AssemblyTest
+import org.taack.cad.dsl.CadDisplay
 import org.taack.cad.dsl.CadDsl
+import org.taack.cad.dsl.CadScript
 import org.taack.cad.dsl.CadDslSolid
 import org.taack.cad.dsl.Color
 import org.taack.cad.dsl.CadDslPart
@@ -44,6 +46,21 @@ class StepToDslNativeTest {
         File step = new File(dir, "${name}.step")
         model.display(step.path)
         converted(step)
+    }
+
+    @Test
+    void "The main script displays the model when it is given no file name"() {
+        File step = new File(dir, 'plain.step')
+        cd().box(10, 20, 30).display(step.path)
+        File main = StepToDslNative.write(StepToDslNative.convert(step), new File(dir, 'out'))
+        File glb = new File(dir, 'shown.glb')
+        CadDisplay.redirect { glb.path }
+        try {
+            CadScript.run(main, [])
+        } finally {
+            CadDisplay.redirect(null)
+        }
+        assertTrue(glb.file)
     }
 
     @Test
