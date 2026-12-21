@@ -122,6 +122,8 @@ feature of the last run (a primitive, a prism, the tools of a cut...) to a glTF 
 recorded, marked with `"suppressed": true`, but not done. Within a solid, only the operations of that solid stop, and the
 solid is shown in its assembly as it was at that feature; at a part, a placement or a solid, all the following ones stop.
 The end event repeats `stopAt` when the last run had that feature, the run goes to its end otherwise.
+`image`, optional, is an image extension such as `"png"`: the display calls given no file name then write images
+instead of glTF files, for a client that shows no 3D, such as the MCP tools of the intranet for AI agents.
 The protocol is described in `CadRunner`.
 
 [source,bash]

@@ -31,6 +31,8 @@ import java.util.function.Consumer
  * {"type": "shape", "id": 2, "feature": "assembly:rail/part:body/cut0"}
  * {"type": "stop"}
  * </pre>
+ * The image of a run, optional, is an image file extension, e.g. "png": its display() calls given no file name then
+ * write images instead of glTF files, for a client that shows no 3D (an AI agent for instance).
  * The classpath of a run, optional, holds the jars and directories of classes its script uses: shared parts for
  * instance. The classes of the runner, the DSL and Groovy among them, come first.
  * The stopAt of a run, optional, rolls the script back to a feature of the last run of the same script: the operations
@@ -40,7 +42,8 @@ import java.util.function.Consumer
  * <pre>
  * {"type": "ready", "protocol": 1}                                  once connected
  * {"type": "display", "id": 1, "file": "/tmp/.../run-1/1.glb", "feature": "assembly:rail"}
- *                                                                   for each display() given no file name
+ *                                                                   for each display() given no file name, a
+ *                                                                   "/tmp/.../run-1/1.png" one with an image
  * {"type": "done", "id": 1, "params": {"length": 120.0}, "millis": 840, "features": [...], "stopAt": "..."}
  * {"type": "error", "id": 1, "message": "...", "trace": "...", "params": {}, "millis": 12, "features": [...]}
  * </pre>
@@ -93,8 +96,9 @@ final class CadRunner {
         Object id = request.id
         File dir = newRunDir()
         List<File> displayed = []
+        String extension = request.image ? '.' + request.image.toString().toLowerCase(Locale.ROOT) : CadDisplay.GLTF_EXTENSION
         CadDisplay.redirect {
-            File gltf = new File(dir, "${displayed.size() + 1}${CadDisplay.GLTF_EXTENSION}")
+            File gltf = new File(dir, "${displayed.size() + 1}${extension}")
             displayed << gltf
             gltf.path
         }

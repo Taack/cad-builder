@@ -85,6 +85,19 @@ class CadRunnerTest {
     }
 
     @Test
+    void "A run with an image extension reports an image per display"() {
+        File block = script('image.groovy', 'cd().box(10, 2, 3).display()')
+
+        List<Map> events = serve([[type: 'run', id: 1, script: block.path, image: 'png']])
+
+        List<Map> displays = events.findAll { it.type == 'display' }
+        assertEquals(1, displays.size())
+        assertTrue(displays.first().file.toString().endsWith('/1.png'))
+        byte[] png = new File((String) displays.first().kept).bytes
+        assertEquals([0x89, 0x50, 0x4E, 0x47], (0..3).collect { int i -> png[i] & 0xFF })
+    }
+
+    @Test
     void "A script uses the parts of a jar on the classpath of its run"() {
         File parts = partsJar('package parts\nclass Rail { static def din(double length) { org.taack.cad.dsl.CadDsl.cd().box(length, 35, 7.5) } }')
         File rail = script('rail.groovy', 'parts.Rail.din(100).display()')
